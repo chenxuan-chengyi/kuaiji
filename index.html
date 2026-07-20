@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中级财务会计分录训练机</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="header">
+  <h1>中级财务会计分录训练机</h1>
+  <p>自建题库 · 密集训练 · 精准掌握</p>
+</div>
+
+<div class="container">
+
+  <div id="view-list" class="view active">
+    <div id="statsBar" class="stats-bar">
+      <div class="stat">模块总数：<span class="stat-val" id="statTotal">0</span></div>
+      <div class="stat">最近挑战：<span class="stat-val" id="statLast">-</span></div>
+      <span class="flex-spacer"></span>
+      <button class="btn btn-ghost btn-sm" onclick="showView('accounts-manager');renderAccountsList();">科目管理</button>
+      <button class="btn btn-ghost btn-sm" onclick="showView('history');renderHistory();">历史记录</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportAllData()" title="导出全部数据为JSON备份">📤 导出</button>
+      <button class="btn btn-ghost btn-sm" onclick="triggerImport()" title="从JSON备份导入数据">📥 导入</button>
+    </div>
+    <div id="cardGrid" class="card-grid"></div>
+    <div id="emptyState" class="empty-state" style="display:none;">
+      <div class="icon">📚</div>
+      <p>还没有分录模块。<br>点击右下角 <strong>+</strong> 创建第一个。</p>
+    </div>
+  </div>
+
+  <div id="view-editor" class="view">
+    <div class="view-header">
+      <button class="btn btn-ghost" onclick="goBack()">&larr; 返回</button>
+      <span class="edit-mode-text" id="editorMode">新建模块</span>
+    </div>
+    <div class="card card-body">
+      <input type="text" class="form-input form-input--mb14" id="modName" placeholder="模块名称（如：原材料采购）">
+      <div class="section-heading">🎯 考点</div>
+      <textarea class="form-textarea" id="modExamPoints" rows="2" placeholder="描述本模块考察的知识点..."></textarea>
+      <div class="section-heading">📋 情景描述</div>
+      <textarea class="form-textarea" id="modScenario" rows="4" placeholder="描述业务发生的背景..."></textarea>
+
+      <!-- Entry Groups Container (dynamically populated) -->
+      <div id="entryGroupsContainer"></div>
+      <button class="btn-add-group" id="btnAddGroup" onclick="addEntryGroup()">+ 新增借贷组合（最多3个）</button>
+
+      <div class="section-heading section-heading--mt">⚖ 借贷平衡</div>
+      <div id="overallBalance" class="overall-balance">总计：借方 0.00 = 贷方 0.00</div>
+      <div class="section-heading">📝 分录批注（挑战时不显示）</div>
+      <textarea class="form-textarea" id="modNote" rows="2" placeholder="补充说明..."></textarea>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="saveModule()">保存</button>
+        <button class="btn btn-ghost" onclick="goBack()">取消</button>
+        <span style="display:none;" id="editModuleId"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-detail" class="view">
+    <div class="view-header">
+      <button class="btn btn-ghost" onclick="goBack()">&larr; 返回</button>
+      <h2 id="detailTitle" class="heading-sm--flex"></h2>
+      <button class="btn btn-outline btn-sm" id="btnToggleAnswer" onclick="toggleAnswer()">显示分录 ▾</button>
+      <button class="btn btn-outline btn-sm" onclick="editCurrentModule()">编辑</button>
+    </div>
+    <div class="card card-body">
+      <div class="section-heading">🎯 考点</div>
+      <div id="detailExamPoints" class="detail-text"></div>
+      <div class="section-heading">📋 情景描述</div>
+      <div id="detailScenario" class="detail-text"></div>
+      <div id="detailAnswer" style="display:none;">
+        <div class="section-heading section-heading--mt-lg">📝 正确答案</div>
+        <div id="detailEntryGroups"></div>
+        <div class="section-heading section-heading--mt">📝 批注</div>
+        <div id="detailNote" class="detail-text--muted"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-challenge-start" class="view">
+    <div class="view-header">
+      <button class="btn btn-ghost" onclick="goBack()">&larr; 返回</button>
+      <h2 class="heading-sm">开始挑战</h2>
+    </div>
+    <div class="card card-body">
+      <h3 class="heading-h3">模式一：随机挑战</h3>
+      <div class="mode-row">
+        <label>题目数量：</label>
+        <input type="number" id="mode1Count" class="form-input form-input--w100" value="10" min="1">
+        <span class="hint-text" id="mode1Info">（库内共 0 道）</span>
+        <button class="btn btn-primary" onclick="startMode1()">开始</button>
+      </div>
+      <hr class="divider">
+      <h3 class="heading-h3">模式二：自选模块挑战</h3>
+      <div id="mode2Checklist" class="challenge-checklist"></div>
+      <div class="btn-row--sm">
+        <span class="hint-text--sm" id="mode2Count">已选 0 个模块</span>
+        <button class="btn btn-primary" id="btnMode2Start" onclick="startMode2()" disabled>开始</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-challenge" class="view">
+    <div class="view-header">
+      <span class="progress-text" id="challengeProgress">第 1 / 10 题</span>
+      <span class="flex-spacer"></span>
+      <span class="hint-text" id="challengeTimer">⏱ 0s</span>
+    </div>
+    <div class="card card-body">
+      <div class="section-heading">📋 情景描述</div>
+      <div id="challengeScenario" class="detail-text--mb"></div>
+
+      <!-- Challenge Entry Groups (dynamically populated) -->
+      <div id="challengeEntryGroups"></div>
+
+      <div class="section-heading section-heading--mt">⚖ 借贷平衡</div>
+      <div id="challengeBalance" class="overall-balance"></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="submitAnswer()">提交答案</button>
+        <button class="btn btn-outline" onclick="giveUpCurrent()">放弃本题</button>
+      </div>
+    </div>
+    <input type="hidden" id="challengeEntryStartTime" value="">
+  </div>
+
+  <div id="view-result" class="view">
+    <div class="card card-body--lg">
+      <div class="result-summary">
+        <h2 class="heading-h2">挑战完成！</h2>
+        <div class="result-big" id="resultScore"></div>
+        <div class="result-detail" id="resultDetail"></div>
+      </div>
+      <div id="resultList" class="result-list"></div>
+      <div class="result-footer">
+        <button class="btn btn-primary" onclick="showView('list');renderMainList();">返回主界面</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-history" class="view">
+    <div class="view-header">
+      <button class="btn btn-ghost" onclick="goBack()">&larr; 返回</button>
+      <h2 class="heading-sm">挑战历史</h2>
+    </div>
+    <div id="historyList"></div>
+  </div>
+
+  <div id="view-space" class="view">
+    <div class="view-header--tight">
+      <button class="btn btn-ghost" onclick="goBackFromSpace()">&larr; 返回</button>
+      <h2 id="spaceViewTitle" class="heading-sm"></h2>
+      <button class="btn btn-outline btn-sm space-btn-right" onclick="if(State.currentSpaceId) openSpaceEditPanel(State.currentSpaceId)">编辑空间</button>
+    </div>
+    <div id="spaceViewDesc" class="space-desc"></div>
+    <div id="spaceModuleGrid" class="card-grid"></div>
+    <div id="spaceEmptyState" class="empty-state" style="display:none;">
+      <div class="icon">📦</div>
+      <p>此空间内还没有模块。<br>点击右上角"编辑空间"来添加模块。</p>
+    </div>
+  </div>
+
+  <div id="view-accounts-manager" class="view">
+    <div class="view-header">
+      <button class="btn btn-ghost" onclick="goBack()">&larr; 返回</button>
+      <h2 class="heading-sm">科目管理</h2>
+    </div>
+    <div class="card card-body--sm">
+      <div class="accounts-bar">
+        <input type="text" class="form-input flex-spacer" id="newAccountName" placeholder="科目名称（如：银行存款 (Cash at bank)）">
+        <select class="form-input form-input--w120" id="newAccountCat">
+          <option value="资产">资产</option><option value="负债">负债</option>
+          <option value="所有者权益">所有者权益</option><option value="收入">收入</option><option value="费用">费用</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="addAccount()">添加</button>
+      <button class="btn btn-outline btn-sm" onclick="openHierarchyEditor()" title="整理科目层级结构">层级架构</button>
+      </div>
+      <div id="accountsList"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="fab-container" id="fabContainer">
+  <div class="fab-menu" id="fabMenu" style="display:none;">
+    <button class="fab-menu-item" onclick="toggleFabMenu();showView('editor');resetEditor();">📝 新增模块</button>
+    <button class="fab-menu-item" onclick="toggleFabMenu();openSpaceEditPanel(null);">📂 新建空间</button>
+    <button class="fab-menu-item" onclick="toggleFabMenu();showView('challenge-start');renderChallengeStart();">🎯 开始挑战</button>
+    <button class="fab-menu-item" onclick="toggleFabMenu();showView('accounts-manager');renderAccountsList();">🏷 科目管理</button>
+  </div>
+  <button class="fab" id="fabBtn" onclick="toggleFabMenu()" title="菜单">+</button>
+</div>
+
+<div id="giveUpOverlay" class="overlay" style="display:none;">
+  <div class="overlay-panel overlay-panel--sm">
+    <div class="overlay-header">
+      <h3>正确答案</h3>
+      <button class="overlay-close" onclick="closeGiveUpOverlay()">&times;</button>
+    </div>
+    <div class="overlay-body" id="giveUpBody"></div>
+    <div class="overlay-footer">
+      <button class="btn btn-primary flex-spacer" onclick="continueAfterGiveUp()">继续</button>
+    </div>
+  </div>
+</div>
+
+<div id="spaceEditOverlay" class="overlay" style="display:none;">
+  <div class="overlay-panel overlay-panel--sm">
+    <div class="overlay-header">
+      <h3 id="spaceEditTitle">新建空间</h3>
+      <button class="overlay-close" onclick="closeSpaceEditPanel()">&times;</button>
+    </div>
+    <div class="overlay-body" id="spaceEditBody">
+      <label class="form-label">空间名称</label>
+      <input type="text" class="form-input form-input--mb12" id="spaceNameInput" placeholder="例如：资产类业务">
+      <label class="form-label">简介（选填）</label>
+      <textarea class="form-textarea form-textarea--mb16" id="spaceDescInput" placeholder="简要描述此空间的内容..." rows="2"></textarea>
+      <label class="form-label">空间层级</label>
+      <select id="spaceLevel" class="form-input form-input--mb12" onchange="onSpaceLevelChange()">
+        <option value="2">二级空间（包含模块）</option>
+        <option value="3">三级空间（包含二级空间）</option>
+      </select>
+      <label class="form-label--mb8" id="spaceSelectLabel">选择模块</label>
+      <div id="spaceItemSelection"></div>
+    </div>
+    <div class="overlay-footer">
+      <button class="btn btn-ghost" onclick="closeSpaceEditPanel()">取消</button>
+      <button class="btn btn-primary" onclick="saveSpace()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hierarchy Editor Overlay -->
+<div id="hierarchyOverlay" class="overlay" style="display:none;">
+  <div class="overlay-panel" style="max-width:640px;">
+    <div class="overlay-header">
+      <h3>层级架构编辑</h3>
+      <button class="overlay-close" onclick="closeHierarchyEditor()">&times;</button>
+    </div>
+    <div class="overlay-body">
+      <p style="font-size:0.8rem;color:var(--text-light);margin-bottom:12px;">
+        拖拽或使用操作按钮整理科目层级。子科目将缩进显示在父科目下方，备抵科目（红色）保持独立。
+      </p>
+      <div id="hierarchyTree" class="hierarchy-tree"></div>
+    </div>
+    <div class="overlay-footer">
+      <button class="btn btn-ghost" onclick="closeHierarchyEditor()">关闭</button>
+      <span style="flex:1;"></span>
+      <span style="font-size:0.78rem;color:var(--text-light);" id="hierStatus"></span>
+    </div>
+  </div>
+</div>
+
+<script src="db.js"></script>
+<script src="common.js"></script>
+<script src="views.js"></script>
+<script src="drag.js"></script>
+<script src="accounts.js"></script>
+<script src="hierarchy.js"></script>
+<script src="editor.js"></script>
+<script src="main.js"></script>
+<script src="challenge.js"></script>
+<script src="backup.js"></script>
+<script src="spaces.js"></script>
+
+<!-- Hidden file input for data import -->
+<input type="file" id="importFileInput" accept=".json" style="display:none;">
+
+</body>
+</html>

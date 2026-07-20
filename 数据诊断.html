@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据诊断 & 导出工具</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 700px; margin: 40px auto; padding: 20px; background: #f5f5f5; }
+  h1 { color: #1a7f6d; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; margin: 16px 0; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  .stat { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .stat-val { font-weight: bold; font-size: 1.2em; }
+  .good { color: #1a7f6d; } .warn { color: #e67e22; } .bad { color: #c0392b; }
+  button { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 1em; margin: 4px; }
+  .btn-primary { background: #1a7f6d; color: #fff; }
+  .btn-outline { background: #fff; color: #1a7f6d; border: 2px solid #1a7f6d; }
+  pre { background: #f8f8f8; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.85em; max-height: 300px; overflow-y: auto; }
+  .hidden { display: none; }
+  #status { padding: 10px; border-radius: 8px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<h1>🔍 财务会计训练器 — 数据诊断</h1>
+<p>此页面与主应用在同目录下，共享同一个 IndexedDB 数据库 <code>accountingTrainerDB</code>。</p>
+
+<div class="card">
+  <h3>📊 IndexedDB 数据概览</h3>
+  <div id="dbStatus">正在检测...</div>
+  <div id="stats"></div>
+</div>
+
+<div class="card">
+  <h3>📤 导出数据</h3>
+  <p>将数据库中的所有数据导出为 JSON 文件，用于备份或迁移。</p>
+  <button class="btn-primary" onclick="exportData()">导出全部数据 (JSON)</button>
+  <p style="font-size:0.8rem;color:#888;margin-top:8px;">导出内容包括：科目(accounts)、模块(modules)、空间(spaces)、挑战记录(records)</p>
+</div>
+
+<div class="card">
+  <h3>📥 导入数据</h3>
+  <p>从之前导出的 JSON 文件恢复数据。<strong style="color:#c0392b;">注意：这会覆盖当前数据库中同 ID 的数据。</strong></p>
+  <input type="file" id="importFile" accept=".json" style="margin:8px 0;">
+  <button class="btn-outline" onclick="importData()">导入数据</button>
+  <div id="importStatus"></div>
+</div>
+
+<script>
+const DB_NAME = 'accountingTrainerDB';
+const DB_VER = 1;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('accounts')) d.createObjectStore('accounts', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('modules')) { const s = d.createObjectStore('modules', { keyPath: 'id' }); s.createIndex('createdAt', 'createdAt', { unique: false }); }
+      if (!d.objectStoreNames.contains('spaces')) d.createObjectStore('spaces', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('records')) d.createObjectStore('records', { keyPath: 'id' });
+    };
+    req.onsuccess = (e) => resolve(e.target.result);
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+function getAll(storeName, db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = (e) => resolve(e.target.result);
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+function putAll(storeName, items, db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    items.forEach(item => store.put(item));
+    tx.oncomplete = () => resolve();
+    tx.onerror = (e) => reject(e.target.error);
+  });
+}
+
+function clearStore(storeName, db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const req = tx.objectStore(storeName).clear();
+    req.onsuccess = () => resolve();
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+async function diagnose() {
+  const statusEl = document.getElementById('dbStatus');
+  const statsEl = document.getElementById('stats');
+  try {
+    const db = await openDB();
+    const [accounts, modules, spaces, records] = await Promise.all([
+      getAll('accounts', db),
+      getAll('modules', db),
+      getAll('spaces', db),
+      getAll('records', db)
+    ]);
+
+    const total = accounts.length + modules.length + spaces.length + records.length;
+
+    if (total === 0) {
+      statusEl.innerHTML = '<div style="background:#ffeaa7;padding:12px;border-radius:8px;">⚠️ <strong>数据库为空</strong> — 这个路径下没有任何数据。可能原因：<br>1. 文件最近被移动到新位置，IndexedDB 与文件路径绑定<br>2. 浏览器数据被清除<br>3. 之前使用的是其他浏览器</div>';
+    } else {
+      statusEl.innerHTML = '<div style="background:#d5f5e3;padding:12px;border-radius:8px;">✅ <strong>数据存在！</strong> 共找到 ' + total + ' 条记录。</div>';
+    }
+
+    statsEl.innerHTML = `
+      <div class="stat"><span>🏷 科目 (accounts)</span><span class="stat-val ${accounts.length > 0 ? 'good' : 'warn'}">${accounts.length}</span></div>
+      <div class="stat"><span>📝 模块 (modules)</span><span class="stat-val ${modules.length > 0 ? 'good' : 'warn'}">${modules.length}</span></div>
+      <div class="stat"><span>📂 空间 (spaces)</span><span class="stat-val ${spaces.length > 0 ? 'good' : 'warn'}">${spaces.length}</span></div>
+      <div class="stat"><span>🎯 挑战记录 (records)</span><span class="stat-val ${records.length > 0 ? 'good' : 'warn'}">${records.length}</span></div>
+    `;
+
+    if (modules.length > 0) {
+      statsEl.innerHTML += '<details style="margin-top:12px;"><summary>模块列表</summary><pre>' +
+        JSON.stringify(modules.map(m => ({ id: m.id, name: m.name, createdAt: m.createdAt })), null, 2) +
+        '</pre></details>';
+    }
+    if (spaces.length > 0) {
+      statsEl.innerHTML += '<details style="margin-top:12px;"><summary>空间列表</summary><pre>' +
+        JSON.stringify(spaces.map(s => ({ id: s.id, name: s.name, level: s.level, createdAt: s.createdAt })), null, 2) +
+        '</pre></details>';
+    }
+    if (accounts.length > 0) {
+      statsEl.innerHTML += '<details style="margin-top:12px;"><summary>科目列表 (前50条)</summary><pre>' +
+        JSON.stringify(accounts.slice(0, 50).map(a => ({ id: a.id, name: a.name, category: a.category })), null, 2) +
+        '</pre></details>';
+    }
+  } catch(e) {
+    statusEl.innerHTML = '<div style="background:#fadbd8;padding:12px;border-radius:8px;">❌ <strong>检测失败：</strong>' + e.message + '</div>';
+  }
+}
+
+async function exportData() {
+  try {
+    const db = await openDB();
+    const [accounts, modules, spaces, records] = await Promise.all([
+      getAll('accounts', db), getAll('modules', db), getAll('spaces', db), getAll('records', db)
+    ]);
+    const data = { accounts, modules, spaces, records, exportedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'accounting-trainer-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    alert('导出成功！共 ' + (accounts.length + modules.length + spaces.length + records.length) + ' 条记录。');
+  } catch(e) {
+    alert('导出失败：' + e.message);
+  }
+}
+
+async function importData() {
+  const fileInput = document.getElementById('importFile');
+  const statusEl = document.getElementById('importStatus');
+  if (!fileInput.files[0]) { statusEl.innerHTML = '<span style="color:#c0392b;">请先选择备份文件。</span>'; return; }
+
+  try {
+    const text = await fileInput.files[0].text();
+    const data = JSON.parse(text);
+
+    if (!data.accounts && !data.modules && !data.spaces && !data.records) {
+      statusEl.innerHTML = '<span style="color:#c0392b;">无效的备份文件格式。</span>'; return;
+    }
+
+    const db = await openDB();
+    let count = 0;
+
+    for (const storeName of ['accounts', 'modules', 'spaces', 'records']) {
+      if (data[storeName] && data[storeName].length > 0) {
+        await putAll(storeName, data[storeName], db);
+        count += data[storeName].length;
+      }
+    }
+
+    statusEl.innerHTML = '<span style="color:#1a7f6d;">✅ 导入成功！共导入 ' + count + ' 条记录。请刷新主应用页面查看。</span>';
+    await diagnose(); // Refresh stats
+  } catch(e) {
+    statusEl.innerHTML = '<span style="color:#c0392b;">导入失败：' + e.message + '</span>';
+  }
+}
+
+diagnose();
+</script>
+</body>
+</html>
