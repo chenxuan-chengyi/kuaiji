@@ -100,5 +100,8 @@ var State = {
 
   // --- Space management ---
   currentSpaceId: null,
-  editingSpaceId: null
+  editingSpaceId: null,
+
+  // --- Note images ---
+  currentNoteImages: []
 };

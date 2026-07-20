@@ -100,7 +100,7 @@ function rebuildEntryGroups(groupsData) {
 // --- Group CRUD ---
 function addEntryGroup() {
   var total = countEntryGroups();
-  if (total >= 3) { toast('最多支持 3 个借贷组合。'); return; }
+  if (total >= 5) { toast('最多支持 5 个借贷组合。'); return; }
   var groupsData = readAllEntryGroups();
   groupsData.push({ debitLines: [], creditLines: [] });
   rebuildEntryGroups(groupsData);
@@ -149,7 +149,7 @@ function addEntryRowToGroup(idx, side) {
 
 function updateAddGroupButton() {
   var btn = document.getElementById('btnAddGroup');
-  if (btn) { btn.disabled = countEntryGroups() >= 3; }
+  if (btn) { btn.disabled = countEntryGroups() >= 5; }
 }
 
 // --- Read all entry groups from DOM ---
@@ -180,6 +180,9 @@ function resetEditor() {
   document.getElementById('modExamPoints').value = '';
   document.getElementById('modScenario').value = '';
   document.getElementById('modNote').value = '';
+  document.getElementById('modCase').value = '';
+  State.currentNoteImages = [];
+  renderNoteImagePreview();
   document.getElementById('editModuleId').style.display = 'none';
   document.getElementById('editorMode').textContent = '新建模块';
   rebuildEntryGroups([{ debitLines: [], creditLines: [] }]);
@@ -238,6 +241,7 @@ async function saveModule() {
   var examPoints = document.getElementById('modExamPoints').value.trim();
   var scenario = document.getElementById('modScenario').value.trim();
   var note = document.getElementById('modNote').value.trim();
+  var caseText = document.getElementById('modCase').value.trim();
   if (!name) { toast('请输入模块名称。'); return; }
   if (!scenario) { toast('请输入情景描述。'); return; }
 
@@ -270,7 +274,8 @@ async function saveModule() {
 
   var mod = {
     id: State.editingModuleId || crypto.randomUUID(),
-    name: name, examPoints: examPoints, scenario: scenario, entryGroups: entryGroups, note: note,
+    name: name, examPoints: examPoints, scenario: scenario, entryGroups: entryGroups, note: note, case: caseText,
+    noteImages: State.currentNoteImages || [],
     order: newOrder,
     createdAt: State.editingModuleId ? (await dbGet('modules', State.editingModuleId)).createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -314,9 +319,52 @@ async function openEditorForModule(id) {
   document.getElementById('modExamPoints').value = mod.examPoints || '';
   document.getElementById('modScenario').value = mod.scenario || '';
   document.getElementById('modNote').value = mod.note || '';
+  document.getElementById('modCase').value = mod.case || '';
+  State.currentNoteImages = mod.noteImages || [];
+  renderNoteImagePreview();
   document.getElementById('editModuleId').style.display = 'inline';
   document.getElementById('editModuleId').textContent = id;
   document.getElementById('editorMode').textContent = '编辑模块';
   rebuildEntryGroups(mod.entryGroups);
   showView('editor');
+}
+
+// ============================================================
+// Note Image Handling
+// ============================================================
+function handleNoteImages(event) {
+  var files = event.target.files;
+  if (!files || files.length === 0) return;
+  for (var i = 0; i < files.length; i++) {
+    (function(file) {
+      if (!file.type.startsWith('image/')) { toast('请选择图片文件。'); return; }
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var img = { id: crypto.randomUUID(), data: e.target.result, name: file.name };
+        if (!State.currentNoteImages) State.currentNoteImages = [];
+        State.currentNoteImages.push(img);
+        renderNoteImagePreview();
+      };
+      reader.readAsDataURL(file);
+    })(files[i]);
+  }
+  event.target.value = '';
+}
+
+function removeNoteImage(imgId) {
+  if (!State.currentNoteImages) return;
+  State.currentNoteImages = State.currentNoteImages.filter(function(img) { return img.id !== imgId; });
+  renderNoteImagePreview();
+}
+
+function renderNoteImagePreview() {
+  var container = document.getElementById('noteImagePreview');
+  if (!container) return;
+  var images = State.currentNoteImages || [];
+  container.innerHTML = images.map(function(img) {
+    return '<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1px solid #D5E8E4;">'
+      + '<img src="' + img.data + '" style="width:100%;height:100%;object-fit:cover;" title="' + escapeHTML(img.name) + '">'
+      + '<button onclick="removeNoteImage(\'' + img.id + '\')" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:none;background:rgba(0,0,0,0.5);color:#fff;font-size:12px;cursor:pointer;line-height:1;">&times;</button>'
+      + '</div>';
+  }).join('') + (images.length > 0 ? '' : '<span style="font-size:0.78rem;color:var(--text-light);">暂无图片</span>');
 }

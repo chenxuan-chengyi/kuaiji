@@ -28,6 +28,8 @@ async function openDetail(id) {
   }
   document.getElementById('detailEntryGroups').innerHTML = groupsHtml;
   document.getElementById('detailNote').textContent = mod.note || '（无批注）';
+  renderDetailNoteImages(mod.noteImages || []);
+  document.getElementById('detailCase').textContent = mod.case || '（无案例）';
   document.getElementById('detailAnswer').style.display = 'none';
   document.getElementById('btnToggleAnswer').textContent = '显示分录 ▾';
   showView('detail');
@@ -55,6 +57,8 @@ function refreshDetailContent(mod) {
   }
   document.getElementById('detailEntryGroups').innerHTML = groupsHtml;
   document.getElementById('detailNote').textContent = mod.note || '（无批注）';
+  renderDetailNoteImages(mod.noteImages || []);
+  document.getElementById('detailCase').textContent = mod.case || '（无案例）';
   document.getElementById('detailAnswer').style.display = 'none';
   document.getElementById('btnToggleAnswer').textContent = '显示分录 ▾';
 }
@@ -186,6 +190,23 @@ async function deleteSpaceCard(id) {
   await dbDelete('spaces', id);
   await renderMainList();
   toast('空间已删除。');
+}
+
+// ============================================================
+// Detail Note Images
+// ============================================================
+function renderDetailNoteImages(images) {
+  var container = document.getElementById('detailNoteImages');
+  if (!container) return;
+  if (!images || images.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+  container.innerHTML = images.map(function(img) {
+    return '<div style="position:relative;max-width:300px;border-radius:8px;overflow:hidden;border:1px solid #D5E8E4;">'
+      + '<img src="' + img.data + '" style="width:100%;display:block;cursor:pointer;" onclick="this.style.maxWidth=this.style.maxWidth===\'100%\'?\'300px\':\'100%\'" title="点击放大/缩小">'
+      + '</div>';
+  }).join('');
 }
 
 

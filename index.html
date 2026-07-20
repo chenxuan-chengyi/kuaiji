@@ -46,12 +46,21 @@
 
       <!-- Entry Groups Container (dynamically populated) -->
       <div id="entryGroupsContainer"></div>
-      <button class="btn-add-group" id="btnAddGroup" onclick="addEntryGroup()">+ 新增借贷组合（最多3个）</button>
+      <button class="btn-add-group" id="btnAddGroup" onclick="addEntryGroup()">+ 新增借贷组合（最多5个）</button>
 
       <div class="section-heading section-heading--mt">⚖ 借贷平衡</div>
       <div id="overallBalance" class="overall-balance">总计：借方 0.00 = 贷方 0.00</div>
       <div class="section-heading">📝 分录批注（挑战时不显示）</div>
       <textarea class="form-textarea" id="modNote" rows="2" placeholder="补充说明..."></textarea>
+	      <div style="margin-top:4px;margin-bottom:8px;">
+	        <input type="file" id="noteImageInput" accept="image/*" multiple style="display:none;" onchange="handleNoteImages(event)">
+	        <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('noteImageInput').click()">📷 添加图片</button>
+	        <div id="noteImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"></div>
+	      </div>
+
+	      <div class="section-heading">📖 实际案例</div>
+	      <textarea class="form-textarea" id="modCase" rows="3" placeholder="课堂中老师讲到的生动案例..."></textarea>
+
       <div class="btn-row">
         <button class="btn btn-primary" onclick="saveModule()">保存</button>
         <button class="btn btn-ghost" onclick="goBack()">取消</button>
@@ -76,7 +85,13 @@
         <div class="section-heading section-heading--mt-lg">📝 正确答案</div>
         <div id="detailEntryGroups"></div>
         <div class="section-heading section-heading--mt">📝 批注</div>
+
         <div id="detailNote" class="detail-text--muted"></div>
+	        <div id="detailNoteImages" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"></div>
+
+	      <div class="section-heading section-heading--mt">📖 实际案例</div>
+	      <div id="detailCase" class="detail-text--muted"></div>
+
       </div>
     </div>
   </div>
